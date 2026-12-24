@@ -7,6 +7,7 @@ uebersprungen wenn sie nicht installiert sind.
 from __future__ import annotations
 
 import sys
+import types
 
 import pytest
 
@@ -95,6 +96,34 @@ class TestDjangoAdapter:
         alert = Alert(message="Info")
         response = alert.to_django()
         assert isinstance(response, django_http.HttpResponse)
+
+    def test_to_django_passes_explicit_content_type_without_settings(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Django's HttpResponse reads settings.DEFAULT_CHARSET when no
+        # content_type is given, which raises ImproperlyConfigured when
+        # Django settings are not configured. This stub mirrors that.
+        class UnconfiguredHttpResponse:
+            def __init__(
+                self, content: str = "", content_type: str | None = None
+            ) -> None:
+                if content_type is None:
+                    raise RuntimeError(
+                        "DEFAULT_CHARSET requested before settings are configured"
+                    )
+                self.content = content
+                self.content_type = content_type
+
+        django = types.ModuleType("django")
+        django_http = types.ModuleType("django.http")
+        django_http.HttpResponse = UnconfiguredHttpResponse  # type: ignore[attr-defined]
+        django.http = django_http  # type: ignore[attr-defined]
+        monkeypatch.setitem(sys.modules, "django", django)
+        monkeypatch.setitem(sys.modules, "django.http", django_http)
+
+        response = SimpleCard(title="No settings").to_django()
+        assert response.content_type == "text/html; charset=utf-8"
+        assert "No settings" in response.content
 
     def test_to_django_raises_import_error_without_django(
         self, monkeypatch: pytest.MonkeyPatch
