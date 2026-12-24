@@ -359,7 +359,10 @@ class Component(BaseModel, ABC):
             raise ImportError(
                 "django ist nicht installiert. Installiere es mit: pip install django"
             ) from exc
-        return HttpResponse(content=self.to_html())
+        return HttpResponse(
+            content=self.to_html(),
+            content_type="text/html; charset=utf-8",
+        )
 
 
 def _normalize_htmx_value(value: object) -> object:
